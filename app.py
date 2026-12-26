@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 import streamlit as st
 from research_roots.api import Sources, Client, APIError
 from research_roots.pipeline import Settings, build
@@ -7,22 +9,60 @@ from research_roots.citations import citing_rows
 from research_roots.visualization import figure
 
 st.set_page_config(page_title='RIDA Citation Explorer', page_icon='🌱', layout='wide')
+
+# depth, maximum publications, references per publication, citing per source
+PRESETS = {'Quick': (1, 100, 15, 50), 'Thorough': (2, 500, 30, 300)}
+SIZES = [*PRESETS, 'Custom']
+
+
+def plain(text):
+    return ''.join('\\' + c if c in '\\`*_[]<>#$:~|' else c for c in str(text))
+
+
+def card(node):
+    ids = node['identifiers']
+    with st.container(border=True):
+        st.markdown('**' + plain(node['title']) + '**')
+        authors = node['authors']
+        st.markdown(plain(', '.join(authors[:8]) + (' et al.' if len(authors) > 8 else '')))
+        st.caption(plain(f"{node['year'] or 'Unknown year'} · {node.get('journal') or 'Unknown source'}"))
+        links = [f"[OpenAlex](https://openalex.org/{ids['openalex']})"] if ids.get('openalex') else []
+        if ids.get('doi'):
+            links.append(f"[DOI](https://doi.org/{quote(ids['doi'], safe='/')})")
+        if ids.get('pmid'):
+            links.append(f"[PubMed](https://pubmed.ncbi.nlm.nih.gov/{ids['pmid']}/)")
+        st.markdown(' · '.join(links))
+        if node.get('abstract'):
+            with st.expander('Abstract'):
+                st.text(node['abstract'])
+
+
 st.title('RIDA Citation Explorer')
 st.caption('Explore publication chronology and traceable citation relationships.')
 if 'sources' not in st.session_state:
     st.session_state.sources = Sources(Client())
 with st.sidebar:
     st.header('Explore a publication')
+    wanted = st.query_params.get('size', 'Quick')
     with st.form('lookup'):
-        identifier = st.text_input('DOI, PMID, or OpenAlex ID', '35300707')
-        depth = st.slider('Reference depth', 0, 2, 2)
-        nodes = st.slider('Maximum publications', 10, 1000, 200)
-        refs = st.slider('References per publication', 1, 50, 20)
-        citing = st.slider('Citing publications per source', 0, 500, 100)
+        identifier = st.text_input('DOI, PMID, or OpenAlex ID', st.query_params.get('id', '35300707'))
+        size = st.radio('Search size', SIZES, index=SIZES.index(wanted) if wanted in PRESETS else 0, key='size',
+                        help='Quick: direct references, up to 100 publications. Thorough: two generations, up to 500.')
+        with st.expander('Advanced (used with Custom)'):
+            depth = st.slider('Reference depth', 0, 2, 2)
+            nodes = st.slider('Maximum publications', 10, 1000, 200)
+            refs = st.slider('References per publication', 1, 50, 20)
+            citing = st.slider('Citing publications per source', 0, 500, 100)
         refresh = st.checkbox('Refresh source data (ignore one-hour session cache)')
         submitted = st.form_submit_button('Build lineage', type='primary')
     st.caption('References: OpenAlex. Citing studies: OpenAlex, Europe PMC and PubMed when a PMID is available. Citing studies get priority within the graph limit.')
-if submitted:
+# A shared link (?id=...) runs its search once when the page opens.
+linked = 'id' in st.query_params and not st.session_state.get('opened')
+st.session_state.opened = True
+if submitted or linked:
+    if size in PRESETS:
+        depth, nodes, refs, citing = PRESETS[size]
+    st.query_params.from_dict({'id': identifier.strip(), 'size': size})
     if refresh:
         st.session_state.sources.client.cache.clear()
     try:
@@ -36,9 +76,8 @@ if 'result' not in st.session_state:
     st.stop()
 result = st.session_state.result
 seed = next(n for n in result['nodes'] if n['id'] == result['manifest']['seed'])
-st.subheader(seed['title'])
-st.write(', '.join(seed['authors']))
-st.caption(f"{seed['year'] or 'Unknown year'} · {seed['journal'] or 'Unknown source'} · {seed['id']}")
+card(seed)
+st.caption('To share this search, copy the address of this page.')
 with st.expander('Seed metadata and source counts'):
     st.json({k: v for k, v in seed.items() if k != 'source_records'})
 years = [n['year'] for n in result['nodes'] if n['year'] is not None]
@@ -51,7 +90,7 @@ unknown = st.checkbox('Include publications with unknown year', True)
 view = filter_graph(result, *period, direction, view_depth, pub_type, unknown)
 network, citers, timeline, details, evidence, exports = st.tabs(['Citation network', 'Citing studies', 'Chronology & indicators', 'Inspect & trace', 'Evidence', 'Export'])
 with network:
-    color_by = st.radio('Color nodes by', ['Citation role', 'First / last author'], horizontal=True)
+    color_by = st.radio('Color nodes by', ['Citation role', 'First / last author'], horizontal=True, key='color_by')
     view['manifest']['filters']['color_by'] = color_by
     fig = figure(view, color_by)
     st.plotly_chart(fig, width='stretch')
@@ -78,10 +117,12 @@ with details:
     labels = {n['id']: n for n in view['nodes']}
     if labels:
         selected = st.selectbox('Publication', list(labels), format_func=lambda k: f"{k} — {labels[k]['title']}")
-        st.json(labels[selected])
+        card(labels[selected])
+        with st.expander('Full source record'):
+            st.json(labels[selected])
         target = st.selectbox('Find a directed citation path to', list(labels))
         path = citation_path(view, selected, target)
-        st.write(' → '.join(path) if path else 'No directed path in this filtered subset.')
+        st.markdown(' → '.join(plain(labels[k]['title']) for k in path) if path else 'No directed path in this filtered subset.')
 with evidence:
     st.json(view['manifest'])
     st.write('Retrieval issues and limits')

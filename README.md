@@ -12,6 +12,10 @@ The initial implementation and subsequent changes were substantially generated w
 
 The license grants any rights held by the project's contributors; it does not assert that purely AI-generated material is copyrightable. Dependencies retain their own licenses. Publication metadata, abstracts, and other retrieved content remain subject to their source terms and any applicable third-party rights; this software license does not relicense them.
 
+## Search size and shareable links
+
+Choose **Quick**, **Thorough**, or **Custom** (uses the Advanced sliders). After a search the address contains `?id=...&size=...`; opening it repeats the search with current source data. Custom slider values are not stored in the link and open as Quick.
+
 ## New in v0.3
 
 - Citing studies are retrieved from **OpenAlex, Europe PMC and PubMed**, with up to 500 records per source. OpenAlex and Europe PMC are paginated; PubMed uses `pubmed_pubmed_citedin` plus batched summaries.

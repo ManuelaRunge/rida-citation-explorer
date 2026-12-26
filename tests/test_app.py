@@ -17,8 +17,20 @@ class AppTests(unittest.TestCase):
             app.button[0].click().run()
         self.assertEqual(len(app.exception), 0)
         self.assertEqual(len(app.tabs), 6)
-        app.radio[0].set_value('First / last author').run()
+        app.radio(key='color_by').set_value('First / last author').run()
         self.assertEqual(len(app.exception), 0)
         app.selectbox[0].select('references').run()
         self.assertEqual(len(app.exception), 0)
         self.assertTrue(app.get('download_button'))
+
+    def test_shared_link_runs_quick_search(self):
+        from streamlit.testing.v1 import AppTest
+        graph = build('W1', sources=FakeSources())
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py'), default_timeout=30)
+        app.query_params['id'] = 'W1'
+        with patch('research_roots.pipeline.build', return_value=graph) as mocked:
+            app.run()
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(mocked.call_args.args[0], 'W1')
+        self.assertEqual(mocked.call_args.args[1].max_nodes, 100)
+        self.assertEqual(len(app.tabs), 6)
