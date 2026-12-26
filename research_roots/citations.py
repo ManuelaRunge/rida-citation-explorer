@@ -3,6 +3,7 @@ import csv
 import io
 import html
 import re
+import unicodedata
 from urllib.parse import quote
 
 from .api import APIError
@@ -76,6 +77,41 @@ def merge_node(nodes, candidate, issues):
     return node['id']
 
 
+def _words(text):
+    plain = unicodedata.normalize('NFKD', text.casefold()).encode('ascii', 'ignore').decode()
+    return re.findall(r'[a-z0-9]+', plain)
+
+
+def merge_versions(nodes, evidence, issues):
+    """Fold records with the same long title and first author into one entry.
+
+    Typically a preprint and a published paper, or one paper indexed twice. The
+    other identifiers are kept in ``other_versions``, never overwritten.
+    """
+    def preference(node):
+        ids = node['identifiers']
+        return (not ids.get('pmid'), 'openalex' not in ids, not ids.get('doi'), node['id'])
+
+    groups = {}
+    for node in sorted(nodes.values(), key=preference):
+        title = ' '.join(_words(clean(node['title'])))
+        if len(title) < 30 or not node['authors']:
+            continue
+        # Name order differs between sources, so compare any word over 2 letters.
+        author = {w for w in _words(node['authors'][0]) if len(w) > 2}
+        for kept, names in groups.setdefault(title, []):
+            if author & names:
+                kept.setdefault('other_versions', []).append(node['identifiers'])
+                kept['provenance'].extend(p for p in node['provenance'] if p not in kept['provenance'])
+                evidence[kept['id']].extend(e for e in evidence[node['id']] if e not in evidence[kept['id']])
+                issues.append({'kind': 'versions_merged', 'kept': kept['id'], 'merged': node['id'],
+                               'identifiers': node['identifiers'], 'matched_on': 'title and first author'})
+                del nodes[node['id']], evidence[node['id']]
+                break
+        else:
+            groups[title].append((node, author))
+
+
 def discover(sources, seed, limit, issues):
     nodes, evidence, reports = {}, {}, []
     ids = seed['identifiers']
@@ -105,6 +141,7 @@ def discover(sources, seed, limit, issues):
         except APIError as exc:
             reports.append({'source': source, 'status': 'failed', 'error': str(exc), 'retrieved': 0})
             issues.append({'kind': 'citations_failed', 'source': source, 'detail': str(exc)})
+    merge_versions(nodes, evidence, issues)
     return nodes, evidence, reports
 
 
@@ -124,7 +161,9 @@ def citing_rows(result, query='', author_group='All'):
                'https://pubmed.ncbi.nlm.nih.gov/' + ids['pmid'] + '/' if ids.get('pmid') else
                'https://europepmc.org/article/' + ids['europe_pmc'].replace(':', '/') if ids.get('europe_pmc') else
                'https://openalex.org/' + ids['openalex'])
-        rows.append({'id': node['id'], 'year': node['year'], 'title': node['title'], 'authors': '; '.join(node['authors']),
+        other = [str(v) for version in node.get('other_versions', []) for k, v in version.items()
+                 if k in ('openalex', 'doi', 'pmid', 'europe_pmc')]
+        rows.append({'other_ids': '; '.join(other), 'id': node['id'], 'year': node['year'], 'title': node['title'], 'authors': '; '.join(node['authors']),
                      'sources': ', '.join(sorted({p['source'] for p in evidence[node['id']]})), 'author_match': group,
                      'doi': ids.get('doi'), 'pmid': ids.get('pmid'), 'url': url})
     return sorted(rows, key=lambda r: (r['year'] is None, -(r['year'] or 0), r['title']))
@@ -141,7 +180,10 @@ def new_since(rows, earlier_csv):
         raise ValueError('Could not read this file as a CSV.') from None
 
     def keys(row):
-        return {(k, str(row[k]).strip().lower()) for k in ('id', 'doi', 'pmid') if row.get(k)}
+        found = {str(row[k]).strip().lower() for k in ('id', 'doi', 'pmid') if row.get(k)}
+        # Europe PMC-only rows use EPMC:source:id, while other_ids stores source:id.
+        found.update(v.strip().lower() for v in str(row.get('other_ids') or '').split(';') if v.strip())
+        return {v.removeprefix('epmc:') for v in found}
 
     seen = set().union(*map(keys, earlier))
     return [row for row in rows if not keys(row) & seen]

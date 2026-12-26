@@ -13,6 +13,8 @@ st.set_page_config(page_title='RIDA Citation Explorer', page_icon='🌱', layout
 # depth, maximum publications, references per publication, citing per source
 PRESETS = {'Quick': (1, 100, 15, 50), 'Thorough': (2, 500, 30, 300)}
 SIZES = [*PRESETS, 'Custom']
+# The link comes first so that it is visible without scrolling.
+CITING_COLUMNS = ['url', 'year', 'title', 'authors', 'sources', 'author_match', 'doi', 'pmid', 'id']
 
 
 def plain(text):
@@ -32,6 +34,10 @@ def card(node):
         if ids.get('pmid'):
             links.append(f"[PubMed](https://pubmed.ncbi.nlm.nih.gov/{ids['pmid']}/)")
         st.markdown(' · '.join(links))
+        others = node.get('other_versions', [])
+        if others:
+            extra = [f"[version {i}](https://doi.org/{quote(v['doi'], safe='/')})" for i, v in enumerate(others, 2) if v.get('doi')]
+            st.caption(f'{len(others)} duplicate record(s) merged (same title and first author). ' + ' · '.join(extra))
         if node.get('abstract'):
             with st.expander('Abstract'):
                 st.text(node['abstract'])
@@ -102,8 +108,8 @@ with citers:
     author_filter = st.selectbox('Author match', ['All', 'Seed first author', 'Seed last author', 'Both seed authors', 'No match', 'Unknown authors'])
     rows = citing_rows(view, keyword, author_filter)
     st.write(f'{len(rows)} citing publications shown')
-    st.dataframe(rows, hide_index=True, column_config={'url': st.column_config.LinkColumn('Read publication')})
-    st.download_button('Download this citing-studies list (CSV)', csv_bytes(rows, ['id', 'year', 'title', 'authors', 'sources', 'author_match', 'doi', 'pmid', 'url']), 'citing-studies.csv', 'text/csv')
+    st.dataframe(rows, hide_index=True, column_order=CITING_COLUMNS, column_config={'url': st.column_config.LinkColumn('Open', display_text='Open ↗', width='small')})
+    st.download_button('Download this citing-studies list (CSV)', csv_bytes(rows, ['id', 'year', 'title', 'authors', 'sources', 'author_match', 'doi', 'pmid', 'url', 'other_ids']), 'citing-studies.csv', 'text/csv')
     st.markdown('**New since last search**')
     earlier = st.file_uploader('Upload an earlier citing-studies.csv for the same paper', type='csv')
     if earlier:
@@ -113,13 +119,13 @@ with citers:
             st.error(str(exc))
         else:
             st.write(f'{len(added)} of the {len(rows)} publications shown are not in the earlier file')
-            st.dataframe(added, hide_index=True, column_config={'url': st.column_config.LinkColumn('Read publication')})
-            st.download_button('Download only the new ones (CSV)', csv_bytes(added, ['id', 'year', 'title', 'authors', 'sources', 'author_match', 'doi', 'pmid', 'url']), 'new-citing-studies.csv', 'text/csv')
+            st.dataframe(added, hide_index=True, column_order=CITING_COLUMNS, column_config={'url': st.column_config.LinkColumn('Open', display_text='Open ↗', width='small')})
+            st.download_button('Download only the new ones (CSV)', csv_bytes(added, ['id', 'year', 'title', 'authors', 'sources', 'author_match', 'doi', 'pmid', 'url', 'other_ids']), 'new-citing-studies.csv', 'text/csv')
             st.caption('Not in the earlier file does not always mean newly published: search limits, filters or a source failing last time can also cause differences. Use the same search size both times.')
     st.write('Source coverage for this retrieval')
     reports = result['manifest'].get('citation_retrieval', [])
     st.dataframe([{k: r.get(k) for k in ('source', 'available', 'retrieved', 'status', 'selection')} for r in reports], hide_index=True)
-    st.caption('Counts overlap: do not add them. PubMed and Europe PMC share some underlying data, so agreement is not independent confirmation. “Returned all indexed links” does not mean all citations worldwide. Preprints and published articles remain distinct records.')
+    st.caption('Counts overlap: do not add them. PubMed and Europe PMC share some underlying data, so agreement is not independent confirmation. “Returned all indexed links” does not mean all citations worldwide. Records with the same title and first author, such as a preprint and its published version, are shown once.')
     st.markdown('**Systematic workflow:** query all three sources, check failures and limits in Evidence, review the combined list, then export the snapshot. Use Refresh source data when repeating the search. Compare saved exports by DOI or PMID to identify new records.')
 with timeline:
     rows = [{'id': n['id'], 'year': n['year'], 'title': n['title'], **n['analysis']} for n in sorted(view['nodes'], key=lambda n: (n['year'] is None, n['year'] or 0, n['id']))]

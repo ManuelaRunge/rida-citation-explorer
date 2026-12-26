@@ -83,7 +83,37 @@ class CitationTests(unittest.TestCase):
         self.assertIsNone(author_key('Consortium'))
 
 
+class MergeVersionTests(unittest.TestCase):
+    def test_preprint_copy_is_merged_but_other_authors_are_not(self):
+        from research_roots.citations import merge_versions
+        title = 'Assessing the impact of absence of coordination in malaria strategies'
+        def node(key, author, **ids):
+            return {'id': key, 'title': title, 'authors': [author], 'identifiers': ids, 'provenance': [{'source': key}]}
+        nodes = {n['id']: n for n in (node('W1', 'Younes Iggidr', openalex='W1', doi='10.1/a'),
+                                      node('P1', 'Iggidr Y', europe_pmc='PPR:1', doi='10.1/b'),
+                                      node('W2', 'Jane Other', openalex='W2'))}
+        evidence = {k: [{'source': k}] for k in nodes}
+        issues = []
+        merge_versions(nodes, evidence, issues)
+        self.assertEqual(set(nodes), {'W1', 'W2'})
+        self.assertEqual(nodes['W1']['other_versions'][0]['doi'], '10.1/b')
+        self.assertEqual(len(evidence['W1']), 2)
+        self.assertEqual(issues[0]['kind'], 'versions_merged')
+
+
 class NewSinceTests(unittest.TestCase):
+    def test_merged_version_in_export_matches_earlier_source_only_id(self):
+        from research_roots.citations import new_since
+        from research_roots.exports import export_files
+        graph = build('W1', sources=FakeSources())
+        node = next(n for n in graph['nodes'] if n['id'] == 'W6')
+        node['other_versions'] = [{'europe_pmc': 'PPR:1', 'doi': '10.1234/old'}]
+        exported = export_files(graph)['citing-studies.csv']
+        self.assertIn(b'10.1234/old', exported)
+        self.assertEqual(new_since([{'id': 'EPMC:PPR:1'}], exported), [])
+        self.assertEqual(new_since(citing_rows(graph), b'id,doi,pmid\nEPMC:PPR:1,,\n'), [])
+
+
     def test_matches_on_any_identifier(self):
         from research_roots.citations import new_since
         rows = [{'id': 'W1', 'doi': '10.1/a', 'pmid': None}, {'id': 'W2', 'doi': None, 'pmid': '5'},
