@@ -5,7 +5,7 @@ from research_roots.api import Sources, Client, APIError
 from research_roots.pipeline import Settings, build
 from research_roots.analysis import filter_graph, citation_path
 from research_roots.exports import bundle, csv_bytes
-from research_roots.citations import citing_rows
+from research_roots.citations import citing_rows, new_since
 from research_roots.visualization import figure
 
 st.set_page_config(page_title='RIDA Citation Explorer', page_icon='🌱', layout='wide')
@@ -104,6 +104,18 @@ with citers:
     st.write(f'{len(rows)} citing publications shown')
     st.dataframe(rows, hide_index=True, column_config={'url': st.column_config.LinkColumn('Read publication')})
     st.download_button('Download this citing-studies list (CSV)', csv_bytes(rows, ['id', 'year', 'title', 'authors', 'sources', 'author_match', 'doi', 'pmid', 'url']), 'citing-studies.csv', 'text/csv')
+    st.markdown('**New since last search**')
+    earlier = st.file_uploader('Upload an earlier citing-studies.csv for the same paper', type='csv')
+    if earlier:
+        try:
+            added = new_since(rows, earlier.getvalue())
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            st.write(f'{len(added)} of the {len(rows)} publications shown are not in the earlier file')
+            st.dataframe(added, hide_index=True, column_config={'url': st.column_config.LinkColumn('Read publication')})
+            st.download_button('Download only the new ones (CSV)', csv_bytes(added, ['id', 'year', 'title', 'authors', 'sources', 'author_match', 'doi', 'pmid', 'url']), 'new-citing-studies.csv', 'text/csv')
+            st.caption('Not in the earlier file does not always mean newly published: search limits, filters or a source failing last time can also cause differences. Use the same search size both times.')
     st.write('Source coverage for this retrieval')
     reports = result['manifest'].get('citation_retrieval', [])
     st.dataframe([{k: r.get(k) for k in ('source', 'available', 'retrieved', 'status', 'selection')} for r in reports], hide_index=True)

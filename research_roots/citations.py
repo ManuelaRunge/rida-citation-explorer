@@ -1,4 +1,6 @@
 """Forward citation discovery with conservative cross-source identity matching."""
+import csv
+import io
 import html
 import re
 from urllib.parse import quote
@@ -126,3 +128,20 @@ def citing_rows(result, query='', author_group='All'):
                      'sources': ', '.join(sorted({p['source'] for p in evidence[node['id']]})), 'author_match': group,
                      'doi': ids.get('doi'), 'pmid': ids.get('pmid'), 'url': url})
     return sorted(rows, key=lambda r: (r['year'] is None, -(r['year'] or 0), r['title']))
+
+
+def new_since(rows, earlier_csv):
+    """Rows that share no ID, DOI or PMID with an earlier citing-studies CSV."""
+    try:
+        reader = csv.DictReader(io.StringIO(earlier_csv.decode('utf-8-sig'), newline=''))
+        if not {'id', 'doi', 'pmid'} <= set(reader.fieldnames or []):
+            raise ValueError('This is not a citing-studies CSV from this app.')
+        earlier = list(reader)
+    except (UnicodeDecodeError, csv.Error):
+        raise ValueError('Could not read this file as a CSV.') from None
+
+    def keys(row):
+        return {(k, str(row[k]).strip().lower()) for k in ('id', 'doi', 'pmid') if row.get(k)}
+
+    seen = set().union(*map(keys, earlier))
+    return [row for row in rows if not keys(row) & seen]

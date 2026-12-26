@@ -1,43 +1,28 @@
-# RIDA Citation Explorer v0.3
+# RIDA Citation Explorer
 
 [Open the hosted app](https://rida-citation-explorer.streamlit.app/)
 
-Previously named RIDA Research Roots. The Python package and CLI command remain `research_roots` for compatibility.
-
-## License and AI assistance
-
-The project's code and documentation are available under the [MIT License](LICENSE), permitting reuse, modification, distribution, and commercial use with the license notice retained.
-
-The initial implementation and subsequent changes were substantially generated with OpenAI Codex, following human-provided requirements and feedback. Codex-created commits are attributed to `Codex <codex@openai.com>` to make that provenance visible; this attribution does not identify Codex or OpenAI as the copyright holder. AI assistance is not a guarantee of correctness or scientific validity. Review the evidence and source coverage before using results in research.
-
-The license grants any rights held by the project's contributors; it does not assert that purely AI-generated material is copyrightable. Dependencies retain their own licenses. Publication metadata, abstracts, and other retrieved content remain subject to their source terms and any applicable third-party rights; this software license does not relicense them.
+A lightweight scientific citation-lineage explorer for individual researchers. Enter a DOI, PMID, or OpenAlex Work ID to trace references across up to two generations, inspect publications citing the seed, and explore publication chronology. Citation paths are bibliographic evidence, **not proof of intellectual influence**.
 
 ## Search size and shareable links
 
 Choose **Quick**, **Thorough**, or **Custom** (uses the Advanced sliders). After a search the address contains `?id=...&size=...`; opening it repeats the search with current source data. Custom slider values are not stored in the link and open as Quick.
 
-## New in v0.3
-
-- Citing studies are retrieved from **OpenAlex, Europe PMC and PubMed**, with up to 500 records per source. OpenAlex and Europe PMC are paginated; PubMed uses `pubmed_pubmed_citedin` plus batched summaries.
-- Citing publications are added before reference expansion so the reference tree cannot consume their entire node budget.
-- The **Citing studies** tab provides newest-year-first results, source labels, keyword and author-match filters, links, source coverage, and CSV download.
-- Select **Color nodes by → First / last author** on the timeline to highlight matches to the seed's first/last authors. Colors are surname/first-initial hints, not verified identities or confirmed research groups. Only first/last positions are compared; middle authors are excluded. The seed remains a gold diamond.
-
 ## Find citing studies systematically
 
 1. Enter a DOI, PMID, or OpenAlex Work ID. For biomedical papers, a resolved PMID enables all three sources.
-2. Set **Citing publications per source** and **Maximum publications** high enough. Use reference depth zero if you only want forward citation discovery.
+2. Choose **Thorough**, or raise the **Custom** limits. Use reference depth zero if you only want forward citation discovery.
 3. Build the lineage, then open **Citing studies**. Clear graph filters to see the entire retrieved set. Search titles/authors/available abstracts with terms such as `vector`, `chemoprevention`, or `stratification`.
 4. Inspect **Source coverage** and **Evidence** for failures, partial pages, unresolved records or graph limits. A source returning all its indexed links is not proof of complete citation coverage.
-5. Export the JSON/manifest and CSV. On a later date, enable **Refresh source data** and compare exports by persistent identifiers. The app does not automatically schedule searches or label a paper's citation intent.
+5. Download the citing-studies CSV. Later, repeat the search and upload that file under **New since last search**. The app does not schedule searches or label why a paper was cited.
 
 PubMed is queried directly through [NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25501/), not merely through Europe PMC. Its [Cited by list](https://pubmed.ncbi.nlm.nih.gov/help/#cited-by) combines publisher and NCBI data and may be incomplete. PubMed and Europe PMC overlap; counts must not be summed and agreement is not independent confirmation. Preprints and published versions remain separate.
 
-A lightweight scientific citation-lineage explorer for individual researchers. Enter a DOI, PMID, or OpenAlex Work ID to trace references across up to two generations, inspect publications citing the seed, and explore publication chronology. Citation paths are bibliographic evidence, **not proof of intellectual influence**.
-
 This repository was created from scratch after the selected workspace was found empty. No prior implementation was available to preserve.
 
-## Run
+Select **Color nodes by → First / last author** to highlight possible matches to the seed’s first and last authors. These are surname and initial hints, not verified identities.
+
+## Run locally
 
 Python 3.11 or newer:
 
@@ -47,7 +32,7 @@ python -m venv .venv
 .venv\Scripts\python -m streamlit run app.py
 ```
 
-Enter `35300707`, a DOI such as `10.1234/example` (replace with a real DOI), or an OpenAlex `W...` ID. Set retrieval limits, build the lineage, inspect evidence, then download the ZIP. The graph supports hover, zoom and pan; the inspection tab provides complete records and directed citation paths.
+Enter `35300707`, a DOI such as `10.1234/example` (replace with a real DOI), or an OpenAlex `W...` ID. Choose a search size, build the lineage, inspect evidence, then download the ZIP. The graph supports hover, zoom and pan; the inspection tab provides complete records and directed citation paths.
 
 The command-line pipeline uses only the Python standard library:
 
@@ -94,3 +79,13 @@ python -m unittest discover -s tests -p test_live.py -v
 ## Planned work
 
 Publication selection for ambiguous search results; stronger retrieval snapshots and dependency locking; optional openly licensed citation-context retrieval; author identity matching by ORCID. Citation-context classification is not implemented and will not be inferred from the graph.
+
+## License and AI assistance
+
+The project's code and documentation are available under the [MIT License](LICENSE), permitting reuse, modification, distribution, and commercial use with the license notice retained.
+
+The initial implementation and subsequent changes were substantially generated with OpenAI Codex, following human-provided requirements and feedback. Codex-created commits are attributed to `Codex <codex@openai.com>` to make that provenance visible; this attribution does not identify Codex or OpenAI as the copyright holder. AI assistance is not a guarantee of correctness or scientific validity. Review the evidence and source coverage before using results in research.
+
+The license grants any rights held by the project's contributors; it does not assert that purely AI-generated material is copyrightable. Dependencies retain their own licenses. Publication metadata, abstracts, and other retrieved content remain subject to their source terms and any applicable third-party rights; this software license does not relicense them.
+
+The Python package and command are named `research_roots`.

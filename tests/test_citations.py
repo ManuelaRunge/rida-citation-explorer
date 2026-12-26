@@ -81,3 +81,14 @@ class CitationTests(unittest.TestCase):
         self.assertEqual(author_group(seed, {'id': '2', 'authors': []}), 'Unknown authors')
         self.assertEqual(author_group(seed, {'id': '2', 'authors': ['Runge X']}), 'No match')
         self.assertIsNone(author_key('Consortium'))
+
+
+class NewSinceTests(unittest.TestCase):
+    def test_matches_on_any_identifier(self):
+        from research_roots.citations import new_since
+        rows = [{'id': 'W1', 'doi': '10.1/a', 'pmid': None}, {'id': 'W2', 'doi': None, 'pmid': '5'},
+                {'id': 'W3', 'doi': None, 'pmid': None}]
+        old = b'\xef\xbb\xbfid,doi,pmid\r\nx,10.1/A,\r\ny,,5\r\n'
+        self.assertEqual([r['id'] for r in new_since(rows, old)], ['W3'])
+        with self.assertRaises(ValueError):
+            new_since(rows, b'title\nabc\n')
